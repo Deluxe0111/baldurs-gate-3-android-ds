@@ -35,6 +35,7 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
     static native void nativeKeyEvent(int scancode, int keycode, boolean down);
     static native void nativeTrimMemory(int level);
 
+    private DualScreenController dualScreen;
     private SurfaceView surfaceView;
     private PadView padView;
     private int maxW = 1280;
@@ -52,6 +53,25 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
             getWindow().setAttributes(lp);
         }
         hideSystemUi();
+        nativeSetEnv("BG3_THOR_GUEST_PROBE", "");
+        if (getIntent().getBooleanExtra(Launcher.PREF_GUEST_PROBE, false)) {
+            // Stage the packaged probe in app-private storage, never from an external game directory.
+            try {
+                java.io.File probe = new java.io.File(getFilesDir(), "thor-probe.elf");
+                try (java.io.InputStream in = getAssets().open("thor-probe.elf");
+                     java.io.FileOutputStream out = new java.io.FileOutputStream(probe)) {
+                    byte[] bytes = new byte[8192];
+                    int n;
+                    while ((n = in.read(bytes)) != -1) out.write(bytes, 0, n);
+                }
+                nativeSetEnv("BG3_THOR_GUEST_PROBE", probe.getAbsolutePath());
+            } catch (java.io.IOException e) {
+                android.util.Log.e("BG3DualScreen", "THOR_PROBE FAIL: cannot stage bundled ELF", e);
+                android.widget.Toast.makeText(this, "Guest probe unavailable in this APK", android.widget.Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+        }
 
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
         CustomDriverManager drvMgr = new CustomDriverManager(this, prefs);
@@ -201,6 +221,16 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
         super.onResume();
         hideSystemUi();
         requestTargetRefreshRate(targetRefreshHz);
+        if (getIntent().getBooleanExtra(Launcher.PREF_DUAL_SCREEN, false)) {
+            if (dualScreen == null) dualScreen = new DualScreenController(this, true);
+            dualScreen.start();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (dualScreen != null) dualScreen.stop();
+        super.onStop();
     }
 
     @Override
@@ -235,6 +265,7 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onDestroy() {
+        if (dualScreen != null) dualScreen.stop();
         nativeStop();
         super.onDestroy();
     }

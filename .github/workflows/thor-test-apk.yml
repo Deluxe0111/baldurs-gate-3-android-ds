@@ -1,0 +1,59 @@
+name: Thor test APK
+
+on:
+  push:
+    branches: [thor-dualscreen]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thor-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Synthetic asset catalogue regression tests
+        run: |
+          python -m pip install Pillow
+          python -m unittest discover -s tools/dualscreen -p 'test_*.py'
+      - name: Guest probe native reference
+        run: bash tools/dualscreen/test_guest_probe.sh
+      - name: Build clean-room ARM64 lazy JIT APK
+        env:
+          JOBS: '2'
+        run: ./build.sh --lazy
+      - name: Verify APK and record build metadata
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS.txt
+          printf '%s\n' "commit=${GITHUB_SHA}" "branch=${GITHUB_REF_NAME}" "signing=ephemeral debug key" > BUILD_INFO.txt
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apks = list(Path('.').glob('*.apk'))
+          assert len(apks) == 1, apks
+          with ZipFile(apks[0]) as apk:
+              names = set(apk.namelist())
+              assert 'assets/thor-probe.elf' in names, 'Missing guest probe'
+              assert 'lib/arm64-v8a/libbg3port.so' in names, 'Missing ARM64 runtime'
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thor-test-apk-${{ github.sha }}
+          path: |
+            out/*.apk
+            out/SHA256SUMS.txt
+            out/BUILD_INFO.txt
+          if-no-files-found: error
+          retention-days: 14

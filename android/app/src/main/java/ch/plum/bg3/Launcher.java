@@ -22,6 +22,9 @@ import java.io.File;
 import java.util.Locale;
 
 public class Launcher extends Activity {
+    public static final String PREF_DUAL_SCREEN = "dual_screen";
+    public static final String PREF_GUEST_PROBE = "thor_guest_probe";
+    private DualScreenController preview;
     public static final String PREFS = "bg3_prefs";
     public static final String PREF_RES_MODE = "res_mode"; // 0=720p, 1=900p, 2=1080p
     public static final String PREF_ASPECT_MODE = "aspect_mode"; // 0=native_fullscreen, 1=stretch_16_9, 2=fit_16_9
@@ -293,6 +296,35 @@ public class Launcher extends Activity {
         padModeBtn = makeButton("", "#2B2936");
         padModeBtn.setOnClickListener(v -> cyclePadMode());
         dispRow.addView(padModeBtn);
+
+        android.widget.CheckBox dual = new android.widget.CheckBox(this);
+        dual.setText("Experimental dual-screen mode");
+        dual.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_DUAL_SCREEN, false));
+        dual.setOnCheckedChangeListener((button, checked) -> getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit().putBoolean(PREF_DUAL_SCREEN, checked).apply());
+        root.addView(dual);
+        Button previewButton = makeButton("Preview bottom screen (no game needed)", "#263244");
+        previewButton.setOnClickListener(v -> {
+            if (preview != null) { preview.stop(); preview = null; }
+            preview = new DualScreenController(this);
+            preview.start();
+            statusView.setText(preview.status());
+        });
+        root.addView(previewButton);
+        Button bridgeButton = makeButton("Preview state bridge (fixture or exporter)", "#263244");
+        bridgeButton.setOnClickListener(v -> {
+            if (preview != null) preview.stop();
+            preview = new DualScreenController(this, true);
+            preview.start();
+            statusView.setText(preview.status());
+        });
+        root.addView(bridgeButton);
+        android.widget.CheckBox probe = new android.widget.CheckBox(this);
+        probe.setText("Developer: run guest ELF probe (slow cold startup)");
+        probe.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_GUEST_PROBE, false));
+        probe.setOnCheckedChangeListener((button, checked) -> getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit().putBoolean(PREF_GUEST_PROBE, checked).apply());
+        root.addView(probe);
 
         android.widget.HorizontalScrollView perfScroll = new android.widget.HorizontalScrollView(this);
         perfScroll.setHorizontalScrollBarEnabled(true);
@@ -631,8 +663,17 @@ public class Launcher extends Activity {
 
     private void launchGame() {
         if (!hasGameData(this)) return;
+        if (preview != null) { preview.stop(); preview = null; }
         Intent i = new Intent(this, Bg3Activity.class);
+        i.putExtra(PREF_DUAL_SCREEN, getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_DUAL_SCREEN, false));
+        i.putExtra(PREF_GUEST_PROBE, getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_GUEST_PROBE, false));
         startActivity(i);
+    }
+
+    @Override
+    protected void onStop() {
+        if (preview != null) { preview.stop(); preview = null; }
+        super.onStop();
     }
 
     @Override

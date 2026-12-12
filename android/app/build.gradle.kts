@@ -24,7 +24,7 @@ android {
             keepDebugSymbols += "**/libvulkan_turnip.so"
         }
     }
-    val ks = System.getenv("BG3_KEYSTORE")
+    val ks = System.getenv("BG3_KEYSTORE")?.takeIf { it.isNotBlank() }
     signingConfigs {
         if (ks != null) create("own") {
             storeFile = file(ks)

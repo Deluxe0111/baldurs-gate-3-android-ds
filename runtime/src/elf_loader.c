@@ -23,6 +23,14 @@
 #define MAX_ELF_IMAGES 8
 static Bg3ElfImage g_images[MAX_ELF_IMAGES];
 static int g_image_count = 0;
+static int g_thor_probe_index = -1;
+
+/* Only the bundled diagnostic module imports this symbol. No engine state is accessed. */
+static int32_t thor_probe_host_sum(SeCpu *c) {
+    uint64_t sum = SYSV_ARG0(c) + SYSV_ARG1(c) + SYSV_ARG2(c)
+                 + c->r[R_RCX] + c->r[R_R8] + c->r[R_R9];
+    return sysv_ret(c, sum);
+}
 
 typedef struct TextSegRange {
     void *addr;
@@ -490,6 +498,21 @@ int bg3_elf_load_all(const char *bin_dir, const char *cache_dir) {
             g_image_count++;
     }
 
+    /* Explicit opt-in, bundled test only; this is not a general plugin loader. */
+    g_thor_probe_index = -1;
+    const char *probe = getenv("BG3_THOR_GUEST_PROBE");
+    if (probe && probe[0]) {
+        if (g_image_count >= MAX_ELF_IMAGES ||
+            load_one_elf(probe, "thor-probe.elf", 0x160000000ULL,
+                         &g_images[g_image_count], cache_dir, 0) != 0) {
+            LOGE("THOR_PROBE FAIL: additional ELF load failed");
+            return -1;
+        }
+        g_thor_probe_index = g_image_count++;
+        bg3_register_trampoline("thor_guest_probe_host_sum_v1", thor_probe_host_sum);
+        LOGI("THOR_PROBE loaded extra guest image; bypassing AOT and disk JIT cache");
+    }
+
     for (int i = 0; i < g_image_count; i++) {
         relocate_image(&g_images[i]);
     }
@@ -498,14 +521,14 @@ int bg3_elf_load_all(const char *bin_dir, const char *cache_dir) {
         extern const uint8_t bg3_aot_bundle_start[] __attribute__((weak));
         extern const uint8_t bg3_aot_bundle_end[]   __attribute__((weak));
         int has_aot = 0;
-        if (bg3_aot_bundle_start && bg3_aot_bundle_end && bg3_aot_bundle_end > bg3_aot_bundle_start) {
+        if (g_thor_probe_index < 0 && bg3_aot_bundle_start && bg3_aot_bundle_end && bg3_aot_bundle_end > bg3_aot_bundle_start) {
             size_t aot_len = (size_t)(bg3_aot_bundle_end - bg3_aot_bundle_start);
             w64_jit_set_aot_bundle(bg3_aot_bundle_start, aot_len);
             has_aot = 1;
             LOGI("Linked ARM64 AOT bundle detected (%.1f MiB) with Lazy-JIT fallback",
                  aot_len / (1024.0 * 1024.0));
         }
-        if (((cache_dir && cache_dir[0]) || has_aot) && g_images[0].base == 0x140000000ULL) {
+        if (g_thor_probe_index < 0 && ((cache_dir && cache_dir[0]) || has_aot) && g_images[0].base == 0x140000000ULL) {
             w64_jit_open_cache(cache_dir ? cache_dir : "");
         }
         /* Drop file-backed x86-64 .text pages from RSS now that cached ARM64 code is loaded.
@@ -589,9 +612,27 @@ int bg3_elf_run_main(const char *game_dir, const char *user_dir, int argc, char 
     }
     bg3_pin_render_thread();
 
+    if (g_thor_probe_index >= 0) {
+        const Bg3ElfImage *img = &g_images[g_thor_probe_index];
+        uint64_t fn = bg3_elf_find_export_in(img, "thor_guest_probe_v1");
+        if (!fn) {
+            LOGE("THOR_PROBE FAIL: exported entry not found");
+            return -3;
+        }
+        /* Runs once on the engine thread before any game constructors. */
+        uint64_t ret = bg3_call_guest(&ts->cpu, fn, 1, 2, 3, 4, 5, 6);
+        if (ts->cpu.error != SE_OK || ret != 0x1249ULL) {
+            LOGE("THOR_PROBE FAIL: result=0x%llx expected=0x1249 cpu.error=%d",
+                 (unsigned long long)ret, ts->cpu.error);
+            return -3;
+        }
+        LOGI("THOR_PROBE PASS: ELF export, RELATIVE, JUMP_SLOT, guest call and six-argument SysV host shim verified");
+    }
+
     /* Run shared library initializers (libBink2x64.so, libOsiris.so).
      * Note: bg3's own DT_INIT and .init_array are run once by __libc_csu_init inside __libc_start_main! */
     for (int i = g_image_count - 1; i >= 1; i--) {
+        if (i == g_thor_probe_index) continue;
         run_image_inits(&ts->cpu, &g_images[i], argc, argv, environ);
         if (ts->cpu.error != SE_OK) return -2;
     }
