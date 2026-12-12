@@ -21,3 +21,6 @@ third_party/
 
 # Local pre-release audit script
 scripts/audit-clean-tree.py
+
+# Local dual-screen extracted game assets
+/local-dualscreen/

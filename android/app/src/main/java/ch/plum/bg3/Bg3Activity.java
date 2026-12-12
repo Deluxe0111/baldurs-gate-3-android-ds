@@ -35,6 +35,7 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
     static native void nativeKeyEvent(int scancode, int keycode, boolean down);
     static native void nativeTrimMemory(int level);
 
+    private DualScreenController dualScreen;
     private SurfaceView surfaceView;
     private PadView padView;
     private int maxW = 1280;
@@ -201,6 +202,16 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
         super.onResume();
         hideSystemUi();
         requestTargetRefreshRate(targetRefreshHz);
+        if (getIntent().getBooleanExtra(Launcher.PREF_DUAL_SCREEN, false)) {
+            if (dualScreen == null) dualScreen = new DualScreenController(this);
+            dualScreen.start();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (dualScreen != null) dualScreen.stop();
+        super.onStop();
     }
 
     @Override
@@ -235,6 +246,7 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onDestroy() {
+        if (dualScreen != null) dualScreen.stop();
         nativeStop();
         super.onDestroy();
     }
