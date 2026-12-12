@@ -13,13 +13,19 @@ import android.view.WindowManager;
 final class DualScreenController implements DisplayManager.DisplayListener {
     private static final String TAG = "BG3DualScreen";
     private final Activity host;
+    private final boolean bridgeMode;
     private final DisplayManager displays;
     private Presentation panel;
     private boolean running;
     private String status = "Preview not started";
 
     DualScreenController(Activity host) {
+        this(host, false);
+    }
+
+    DualScreenController(Activity host, boolean bridgeMode) {
         this.host = host;
+        this.bridgeMode = bridgeMode;
         displays = host.getSystemService(DisplayManager.class);
     }
 
@@ -75,7 +81,9 @@ final class DualScreenController implements DisplayManager.DisplayListener {
         closePanel();
         try {
             Presentation next = new Presentation(host, candidate);
-            next.setContentView(new DualScreenPanel(next.getContext(), host));
+            next.setContentView(bridgeMode
+                    ? new LiveCompanionPanel(next.getContext(), host)
+                    : new DualScreenPanel(next.getContext(), host));
             // Touch remains enabled; don't deliberately take keyboard/gamepad focus.
             next.getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                     | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -86,7 +94,7 @@ final class DualScreenController implements DisplayManager.DisplayListener {
             next.setOnDismissListener(dialog -> { if (panel == next) panel = null; });
             next.show();
             panel = next;
-            report("Mock companion active on display " + candidate.getDisplayId());
+            report((bridgeMode ? "Bridge companion" : "Mock companion") + " active on display " + candidate.getDisplayId());
         } catch (RuntimeException e) {
             report("Secondary display unavailable: " + e.getMessage());
             Log.w(TAG, "Presentation failed", e);

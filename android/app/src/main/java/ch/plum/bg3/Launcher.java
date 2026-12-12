@@ -310,6 +310,14 @@ public class Launcher extends Activity {
             statusView.setText(preview.status());
         });
         root.addView(previewButton);
+        Button bridgeButton = makeButton("Preview state bridge (fixture or exporter)", "#263244");
+        bridgeButton.setOnClickListener(v -> {
+            if (preview != null) preview.stop();
+            preview = new DualScreenController(this, true);
+            preview.start();
+            statusView.setText(preview.status());
+        });
+        root.addView(bridgeButton);
 
         android.widget.HorizontalScrollView perfScroll = new android.widget.HorizontalScrollView(this);
         perfScroll.setHorizontalScrollBarEnabled(true);

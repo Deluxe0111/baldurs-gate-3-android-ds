@@ -1,6 +1,6 @@
 # Thor dual-screen prototype (experimental)
 
-This branch adds a standalone Android Presentation companion. It is not a second game renderer. Main gameplay, input JNI and Vulkan are unchanged. The UI uses MOCK data, and tapping actions never sends gameplay commands. Existing HUD remains visible.
+This branch adds a standalone Android Presentation companion. It is not a second game renderer. Main gameplay, input JNI and Vulkan are unchanged. The launcher mock preview uses MOCK data; game mode uses the read-only state bridge described below. Tapping actions never sends gameplay commands. Existing HUD remains visible.
 
 ## Build and test
 
@@ -74,3 +74,30 @@ python -m unittest discover -s tools/dualscreen -p "test_*.py"
 ```
 
 References: [LSLib CLI](https://github.com/Norbyte/lslib/blob/master/Divine/CLI/CommandLineArguments.cs), [Larian icon documentation](https://docs.baldursgate3.game/Adding_Skill_and_Item_Icons), [BG3 icon atlas format](https://bg3.wiki/wiki/Modding:Creating_Item_Icons). Real PAK extraction and Thor validation are outstanding.
+
+## Read-only game state bridge (experimental)
+
+The game-mode companion now displays a live-provider view, not the mock hotbar.
+The launcher retains **Preview bottom screen** (mock UI) and adds **Preview state bridge** (protocol test without a game).
+The viewer loads the existing local catalogue and matches spell IDs to names, descriptions and extracted icons. Tap to inspect; no casting or inventory changes occur.
+
+### Test without BG3
+
+Open Preview state bridge, then from the repository root with ADB connected:
+
+```sh
+python tools/dualscreen/send_fixture.py
+```
+
+Health should change each second; Spells, Resources and Inventory should show clearly marked synthetic data. Stop the sender and verify the view clears after about 3.5 seconds. If the app uses a different data root, use --directory with the bridge directory logged by BG3DualScreen. The fixture deliberately does not simulate real game integration.
+
+### Protocol and exporter
+
+The files are under the game user directory's `Larian Studios/Baldur's Gate 3/Script Extender/ThorCompanion/`.
+Android writes request.json with schema_version 1 and a random session UUID. A provider reads it and writes state.json with schema_version, session, monotonically increasing sequence, source (fixture or bg3se-host), character {id,name,hp,max_hp}, spells [{id}], resources [{id,name,level,amount,max}], inventory [{id,name}]. It must update at least once every 3 seconds. Android rejects mismatched sessions, repeated/older sequences, invalid JSON and oversized payloads. Stale state is cleared. This is local-only; no listener sockets and no command execution.
+
+`tools/dualscreen/exporter/BootstrapServer.lua` is a standalone server-side exporter for a compatible Script Extender; it reads the host character's spellbook, health, resource entries and primary inventory. It is not a packaged or installed mod yet. To investigate on desktop Linux with a working BG3LE installation, load it from a development server Lua mod/console and create request.json under the extender's actual Script Extender directory. Its schema is based on [BG3SE API](https://github.com/Norbyte/bg3se/blob/main/Docs/API.md) and [component IDE helpers](https://github.com/Norbyte/bg3se/blob/main/BG3Extender/IdeHelpers/ExtIdeHelpers.lua). It needs testing against the installed extender/game versions. The host character is not necessarily the currently selected character; spellbook entries are not the actual hotbar, and resource/inventory extraction is best effort.
+
+### Critical runtime blocker
+
+[BG3LE](https://github.com/lenonk/bg3le) is built for native x86-64 Linux, uses Linux preload and hooks game functions. This runtime instead explicitly loads guest ELF images (bg3, libOsiris, libBink) in runtime/src/elf_loader.c, and its libc shim supports a fixed set of dlopen targets. Simply adding LD_PRELOAD or copying a BG3LE shared library will not load the extender into the translated guest. An Android-aware guest loader/hook adapter or another verified engine state provider is required. Do not preload an x86-64 .so into the ARM64 Android process. The next milestone is to prove the exporter on native Linux, then choose a translated guest extension strategy and validate it on Thor. No actual Android state producer or gameplay command path is implemented yet.

@@ -203,7 +203,7 @@ public class Bg3Activity extends Activity implements SurfaceHolder.Callback {
         hideSystemUi();
         requestTargetRefreshRate(targetRefreshHz);
         if (getIntent().getBooleanExtra(Launcher.PREF_DUAL_SCREEN, false)) {
-            if (dualScreen == null) dualScreen = new DualScreenController(this);
+            if (dualScreen == null) dualScreen = new DualScreenController(this, true);
             dualScreen.start();
         }
     }
