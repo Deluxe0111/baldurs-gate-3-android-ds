@@ -33,8 +33,44 @@ adb shell mkdir -p /sdcard/Android/data/ch.plum.bg3/files/dualscreen/icons
 adb push local-dualscreen/icons/. /sdcard/Android/data/ch.plum.bg3/files/dualscreen/icons/
 ```
 
-Reopen the preview after copying. The app reads small PNGs by ID; missing icons use text labels. Never commit extracted assets or game data. The importer does not yet discover PAKs, atlas metadata, or icon IDs automatically. Next: derive real icon mappings from extracted game metadata, verify controller focus on Thor, then investigate a live game-state bridge.
+Reopen the preview after copying. The app reads small PNGs by ID; missing icons use text labels. Never commit extracted assets or game data. The manual importer remains available for overrides. See the automatic pipeline below.
 
 ## Validation status
 
 Source review only; no APK build or Thor hardware test performed yet.
+
+## Automatic desktop asset pipeline
+
+Install Python 3.10+ and Pillow (`python -m pip install Pillow`) and download a compatible LSLib release with Divine from https://github.com/Norbyte/lslib/releases. On Windows use Divine.exe. The game install may be Windows or Linux for asset extraction; the Android runtime still requires its supported Linux executable.
+
+Run from the repository root (PowerShell example):
+
+```powershell
+python tools/dualscreen/build_catalogue.py --game "D:\SteamLibrary\steamapps\common\Baldurs Gate 3" --divine "C:\Tools\LSLib\Divine.exe"
+```
+
+This uses Divine's regex-filtered extraction of local PAKs, reads spell definitions and English localisation, follows inherited fields, and resolves the technical Icon IDs to individual controller or tooltip images, or LSX atlas UVs. It emits `local-dualscreen/generated/catalogue.json` and `icons/`, including preview aliases. Missing icon or translation references remain null; unresolved aliases are reported. End Turn deliberately remains text. Source game data is read-only; temporary extraction is cleaned up. No game assets are bundled or uploaded.
+
+For a previously unpacked merged tree with XML localisation, omit Divine:
+
+```sh
+python tools/dualscreen/build_catalogue.py --unpacked /path/to/extracted
+```
+
+Copy only the small preview alias images and catalogue as needed; for this prototype copying the entire icons folder also works:
+
+```sh
+adb shell mkdir -p /sdcard/Android/data/ch.plum.bg3/files/dualscreen/icons
+adb push local-dualscreen/generated/icons/. /sdcard/Android/data/ch.plum.bg3/files/dualscreen/icons/
+adb push local-dualscreen/generated/catalogue.json /sdcard/Android/data/ch.plum.bg3/files/dualscreen/catalogue.json
+```
+
+The current Android preview reads alias PNGs; the full catalogue is for the future live bridge and is not yet loaded by Android. Reopen the preview to see imported art. Use a fresh output directory for regeneration. Patch ordering is a filename-based approximation, not the game's full resource/mod priority system. Only English localisation and spell/action definitions are supported; some PAK versions, DDS compression modes, unusual atlas layouts and action IDs may need adjustments. Inspect the catalogue warnings and missing_preview_aliases before testing.
+
+Synthetic regression tests (no BG3 data required):
+
+```sh
+python -m unittest discover -s tools/dualscreen -p "test_*.py"
+```
+
+References: [LSLib CLI](https://github.com/Norbyte/lslib/blob/master/Divine/CLI/CommandLineArguments.cs), [Larian icon documentation](https://docs.baldursgate3.game/Adding_Skill_and_Item_Icons), [BG3 icon atlas format](https://bg3.wiki/wiki/Modding:Creating_Item_Icons). Real PAK extraction and Thor validation are outstanding.
