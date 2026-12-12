@@ -115,3 +115,24 @@ adb logcat -d -s BG3ELF BG3DualScreen
 Expected marker: THOR_PROBE PASS. If missing or FAIL, capture surrounding BG3ELF/JIT/crash logs. A passing result demonstrates only this limited additional-image ABI, not arbitrary shared library loading, native hooks, or real BG3 state extraction. APK build and ARM64 translated execution have not been verified. The existing game renderer and normal startup remain unchanged when the probe is disabled.
 
 Remaining integration gaps: recursive DT_NEEDED and symbol versions, TLS per module, relocations beyond the current limited set, safe guest hook registration with translated-code invalidation, and BG3LE's engine/OS dependencies. Do not enable arbitrary LD_PRELOAD or memory patching. Next step after the probe passes is a narrow engine-thread observation hook, selected using verified symbols or version-specific signatures from the user's own game.
+
+## CI test APK and hardware test order
+
+The [Thor test APK workflow](https://github.com/Deluxe0111/baldurs-gate-3-android-ds/actions) runs synthetic catalogue tests, a native x86-64 probe reference harness, the standard Docker lazy-JIT build and APK-content checks on pushes to thor-dualscreen. Download the thor-test-apk artifact from a successful run, unzip and verify SHA256SUMS.txt. No game files are used in CI. The APK uses the original application ID and an ephemeral debug signing key: it will not update an installation with a different signer. Back up saves and game data first; never uninstall solely to fix a signature mismatch. For repeat installations with existing data use a local build signed with the same key as your previous build.
+
+Test in this order:
+1. Install on Thor, open launcher and run Preview bottom screen (no game required).
+2. Verify touch on all tabs, turn the lower screen off/on, and collect display diagnostics if absent.
+3. Run Preview state bridge and send the ADB fixture. Check changing HP, spell names, resources, inventory and stale-state clearing.
+4. With your valid Linux game data, launch normally with both experimental options OFF; establish a baseline.
+5. Enable dual-screen mode, launch again, verify physical controls and companion coexist. Waiting for game-state exporter is expected.
+6. Enable the guest ELF probe on a separate startup; collect THOR_PROBE PASS/FAIL and nearby logs. Disable after testing.
+7. Run the local asset catalogue tool on your PC and import icons; verify actual art in the previews.
+
+Capture diagnostics:
+```sh
+adb shell dumpsys display > thor-displays.txt
+adb logcat -d -s BG3ELF BG3DualScreen > thor-probe.txt
+```
+
+Native reference success does not imply translated ARM64 success. Hardware and real engine integration remain outstanding.
