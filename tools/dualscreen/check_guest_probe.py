@@ -18,7 +18,7 @@ def validate(report):
     types = set(re.findall(r"\bR_X86_64_[A-Z0-9_]+\b", report))
     if types != {"R_X86_64_RELATIVE", "R_X86_64_JUMP_SLOT"}:
         raise ValueError(f"Unexpected relocations: {types}")
-    undefined = set(re.findall(r"\bUND\s+(\S+)", report))
+    undefined = set(re.findall(r"\bUND[ \t]+(\S+)", report))
     if undefined != {"thor_guest_probe_host_sum_v1"}:
         raise ValueError(f"Unexpected imports: {undefined}")
     if not re.search(r"\bFUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+thor_guest_probe_v1\b", report):
