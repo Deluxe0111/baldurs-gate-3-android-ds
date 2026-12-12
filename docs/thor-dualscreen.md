@@ -101,3 +101,17 @@ Android writes request.json with schema_version 1 and a random session UUID. A p
 ### Critical runtime blocker
 
 [BG3LE](https://github.com/lenonk/bg3le) is built for native x86-64 Linux, uses Linux preload and hooks game functions. This runtime instead explicitly loads guest ELF images (bg3, libOsiris, libBink) in runtime/src/elf_loader.c, and its libc shim supports a fixed set of dlopen targets. Simply adding LD_PRELOAD or copying a BG3LE shared library will not load the extender into the translated guest. An Android-aware guest loader/hook adapter or another verified engine state provider is required. Do not preload an x86-64 .so into the ARM64 Android process. The next milestone is to prove the exporter on native Linux, then choose a translated guest extension strategy and validate it on Thor. No actual Android state producer or gameplay command path is implemented yet.
+
+## Guest runtime integration diagnostic
+
+The build now generates a project-authored x86-64 ELF from `tools/dualscreen/guest_probe.S` and packages it as an APK asset. It has no dependencies, TLS or constructors. The build validates its dynamic imports and relocations with readelf. It is never loaded through Android's native dlopen.
+
+Enable **Developer: run guest ELF probe (slow cold startup)** in the launcher, then start BG3 with valid game data. The runtime maps the extra image before relocations, registers a dedicated SysV host trampoline, resolves the guest export and invokes it once on the engine thread before game constructors. The guest calls the host with six integer arguments, reads a relocated local pointer and returns the expected 0x1249. A failed probe stops startup; disable the checkbox and restart the game process to return to normal. Keep this diagnostic off for normal gameplay: it intentionally bypasses the existing AOT/disk JIT cache to avoid probe-address cache contamination.
+
+```sh
+adb logcat -d -s BG3ELF BG3DualScreen
+```
+
+Expected marker: THOR_PROBE PASS. If missing or FAIL, capture surrounding BG3ELF/JIT/crash logs. A passing result demonstrates only this limited additional-image ABI, not arbitrary shared library loading, native hooks, or real BG3 state extraction. APK build and ARM64 translated execution have not been verified. The existing game renderer and normal startup remain unchanged when the probe is disabled.
+
+Remaining integration gaps: recursive DT_NEEDED and symbol versions, TLS per module, relocations beyond the current limited set, safe guest hook registration with translated-code invalidation, and BG3LE's engine/OS dependencies. Do not enable arbitrary LD_PRELOAD or memory patching. Next step after the probe passes is a narrow engine-thread observation hook, selected using verified symbols or version-specific signatures from the user's own game.

@@ -23,6 +23,7 @@ import java.util.Locale;
 
 public class Launcher extends Activity {
     public static final String PREF_DUAL_SCREEN = "dual_screen";
+    public static final String PREF_GUEST_PROBE = "thor_guest_probe";
     private DualScreenController preview;
     public static final String PREFS = "bg3_prefs";
     public static final String PREF_RES_MODE = "res_mode"; // 0=720p, 1=900p, 2=1080p
@@ -318,6 +319,12 @@ public class Launcher extends Activity {
             statusView.setText(preview.status());
         });
         root.addView(bridgeButton);
+        android.widget.CheckBox probe = new android.widget.CheckBox(this);
+        probe.setText("Developer: run guest ELF probe (slow cold startup)");
+        probe.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_GUEST_PROBE, false));
+        probe.setOnCheckedChangeListener((button, checked) -> getSharedPreferences(PREFS, MODE_PRIVATE)
+                .edit().putBoolean(PREF_GUEST_PROBE, checked).apply());
+        root.addView(probe);
 
         android.widget.HorizontalScrollView perfScroll = new android.widget.HorizontalScrollView(this);
         perfScroll.setHorizontalScrollBarEnabled(true);
@@ -659,6 +666,7 @@ public class Launcher extends Activity {
         if (preview != null) { preview.stop(); preview = null; }
         Intent i = new Intent(this, Bg3Activity.class);
         i.putExtra(PREF_DUAL_SCREEN, getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_DUAL_SCREEN, false));
+        i.putExtra(PREF_GUEST_PROBE, getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_GUEST_PROBE, false));
         startActivity(i);
     }
 

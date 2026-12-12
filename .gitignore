@@ -24,3 +24,6 @@ scripts/audit-clean-tree.py
 
 # Local dual-screen extracted game assets
 /local-dualscreen/
+
+# Generated project-authored guest diagnostic ELF
+/android/app/src/main/assets/thor-probe.elf

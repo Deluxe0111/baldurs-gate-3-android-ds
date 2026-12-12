@@ -130,6 +130,13 @@ fi
 ls -lh "$JNILIBS"
 
 echo "== [6/6] Building Android APK via Gradle"
+# A tiny project-authored x86-64 ELF, packaged as data (never Android dlopen).
+PROBE_ASSETS="$ROOT/android/app/src/main/assets"
+mkdir -p "$PROBE_ASSETS"
+clang --target=x86_64-linux-gnu -fuse-ld=lld -nostdlib -shared -fPIC \
+  -Wl,--hash-style=sysv,-z,max-page-size=4096 \
+  -o "$PROBE_ASSETS/thor-probe.elf" "$ROOT/tools/dualscreen/guest_probe.S"
+python3 "$ROOT/tools/dualscreen/check_guest_probe.py" "$PROBE_ASSETS/thor-probe.elf"
 export BG3_LAZY_JIT="$LAZY"
 cd "$ROOT/android"
 printf "sdk.dir=%s\n" "$SDK" > local.properties
